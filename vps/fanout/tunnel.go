@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -253,6 +254,37 @@ func (t *Tunnel) teardownNetns() {
 	runQuiet("iptables", "-w", "5", "-t", "nat", "-D", "POSTROUTING", "-s", cidr, "-j", "MASQUERADE")
 }
 
+// openvpnCipherArgs 兼容 OpenVPN 2.4（--ncp-ciphers）和 2.5+（--data-ciphers）。
+// Ubuntu 20.04 的 2.4.12 不识别 --data-ciphers，会直接退出。
+func openvpnCipherArgs() []string {
+	const ciphers = "AES-128-CBC:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305"
+	out, err := exec.Command("openvpn", "--version").Output()
+	if err == nil && openvpnSupportsDataCiphers(string(out)) {
+		return []string{"--data-ciphers", ciphers}
+	}
+	return []string{"--ncp-ciphers", ciphers}
+}
+
+func openvpnSupportsDataCiphers(versionOutput string) bool {
+	fields := strings.Fields(versionOutput)
+	for i, field := range fields {
+		if field != "OpenVPN" || i+1 >= len(fields) {
+			continue
+		}
+		parts := strings.SplitN(fields[i+1], ".", 3)
+		if len(parts) < 2 {
+			return false
+		}
+		major, err1 := strconv.Atoi(parts[0])
+		minor, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil {
+			return false
+		}
+		return major > 2 || (major == 2 && minor >= 5)
+	}
+	return false
+}
+
 // startOpenVPN 在 netns 内拉起 openvpn，并等待 tun0 拿到地址。
 func (t *Tunnel) startOpenVPN(dir string) error {
 	ns := t.nsName()
@@ -275,7 +307,9 @@ func (t *Tunnel) startOpenVPN(dir string) error {
 		"--connect-retry-max", "2",
 		"--connect-timeout", "20",
 		"--tls-timeout", "10",
-		"--data-ciphers", "AES-128-CBC:AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305",
+	)
+	cmd.Args = append(cmd.Args, openvpnCipherArgs()...)
+	cmd.Args = append(cmd.Args,
 		"--verb", "3",
 		"--log", logPath,
 	)
