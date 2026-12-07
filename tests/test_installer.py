@@ -158,6 +158,25 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(self.job()['status'], 'completed')
         self.assertFalse(self.l.journal.exists())
 
+    def test_fresh_install_writes_custom_admin_xray_and_default_slots(self):
+        xray = self.root / 'external-xray'
+        xray.write_text('#!/bin/sh\necho "Xray 1.8.24"\n')
+        xray.chmod(0o700)
+        installer = Deployment(self.stage, 'test-install-02', self.l, self.r,
+                               admin_path='/ops-panel', admin_password='s3cret-pass',
+                               xray_bin=str(xray), slots=2)
+        installer.install()
+        self.assertEqual((self.l.work / 'basepath').read_text(), 'ops-panel\n')
+        self.assertEqual((self.l.work / 'password').read_text(), 's3cret-pass\n')
+        env = (self.l.path('etc/default/xnvgatebox-fanout')).read_text()
+        self.assertIn('FANOUT_XRAY_BIN=' + str(xray), env)
+        self.assertIn('FANOUT_DEFAULT_SLOTS=2', env)
+        self.assertEqual((self.l.work / 'password').stat().st_mode & 0o777, 0o600)
+
+    def test_invalid_custom_admin_path_is_rejected_before_deploy(self):
+        with self.assertRaises(ValueError):
+            Deployment(self.stage, 'test-install-03', self.l, self.r, admin_path='bad/path')
+
     def test_upgrade_preserves_all_private_settings_and_consistent_backup(self):
         private = self.existing()
         self.i.install()

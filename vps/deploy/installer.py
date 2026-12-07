@@ -41,6 +41,177 @@ def atomic_json(path, data):
         if tmp.exists(): tmp.unlink()
 
 
+ADMIN_PATH_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+MAX_DEFAULT_SLOTS = 16
+
+
+def atomic_text(path, text):
+    """写入 0600 私有文本，避免把密码/路径留在临时文件里。"""
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_name('.' + path.name + '-' + str(os.getpid()))
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            os.chmod(tmp, 0o600)
+            f.write(text)
+            f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists(): tmp.unlink()
+
+
+def normalize_admin_path(raw):
+    if raw is None:
+        return None
+    value = str(raw).strip().strip('/')
+    if value and not ADMIN_PATH_RE.fullmatch(value):
+        raise ValueError('invalid_admin_path')
+    return value
+
+
+def validate_admin_password(raw):
+    if raw is None:
+        return None
+    value = str(raw).strip()
+    if not value or len(value) < 4 or len(value) > 128 or '\n' in value or '\r' in value:
+        raise ValueError('invalid_admin_password')
+    return value
+
+
+def read_env_file(path):
+    values = {}
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return values
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def _env_line(key, value):
+    value = str(value)
+    if any(ch.isspace() for ch in value):
+        value = '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
+    return key + '=' + value
+
+
+def upsert_env_file(path, values):
+    """按 key 更新环境文件；值为 None 表示删除该 key。"""
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        lines = []
+    pending = dict(values)
+    out = []
+    for line in lines:
+        m = re.match(r'^\s*([A-Za-z_][A-Za-z0-9_]*)=', line)
+        if m and m.group(1) in pending:
+            key = m.group(1)
+            if pending[key] is not None:
+                out.append(_env_line(key, pending.pop(key)))
+            else:
+                pending.pop(key)
+        else:
+            out.append(line)
+    for key, value in pending.items():
+        if value is not None:
+            out.append(_env_line(key, value))
+    atomic_text(path, '\n'.join(out).rstrip('\n') + '\n')
+
+
+def _valid_xray(path):
+    try:
+        p = Path(path).expanduser()
+        if not p.is_file() or not os.access(p, os.X_OK):
+            return ''
+        result = subprocess.run([str(p), 'version'], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    output = (result.stdout or '') + (result.stderr or '')
+    if result.returncode != 0 or 'xray' not in output.lower():
+        return ''
+    return str(p.resolve())
+
+
+def discover_xray(explicit='', existing_env=None, auto_detect=True):
+    """优先显式路径，其次已保存路径，再自动找 TG Persona / Docker / 系统 Xray。"""
+    if explicit:
+        found = _valid_xray(explicit)
+        if not found:
+            raise ValueError('xray_bin_invalid')
+        return found
+    saved = (existing_env or {}).get('FANOUT_XRAY_BIN', '')
+    if saved:
+        found = _valid_xray(saved)
+        if found:
+            return found
+    if not auto_detect:
+        return ''
+    candidates = []
+    relay = os.environ.get('TG_RELAY_DIR', '').strip()
+    if relay:
+        candidates.append(os.path.join(relay, 'bin', 'xray'))
+    candidates += [
+        '/app/data/relay/bin/xray',
+        '/var/lib/docker/volumes/tg-persona-data/_data/relay/bin/xray',
+    ]
+    for pattern in (
+        '/var/lib/docker/volumes/tg-persona*/_data/relay/bin/xray',
+        '/var/lib/docker/volumes/*/_data/relay/bin/xray',
+        '/home/*/tgp-persona/data/relay/bin/xray',
+        '/opt/tgp-persona/data/relay/bin/xray',
+    ):
+        candidates.extend(sorted(str(p) for p in Path('/').glob(pattern.lstrip('/'))))
+    # 自定义容器名：读取 tg-persona 的 /app/data 实际挂载点。
+    if shutil.which('docker'):
+        try:
+            result = subprocess.run(
+                ['docker', 'inspect', 'tg-persona', '--format',
+                 '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Source}}{{end}}{{end}}'],
+                capture_output=True, text=True, timeout=8)
+            mount = result.stdout.strip()
+            if result.returncode == 0 and mount:
+                candidates.append(os.path.join(mount, 'relay', 'bin', 'xray'))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    candidates += [
+        shutil.which('xray') or '',
+        '/usr/local/bin/xray',
+        '/usr/bin/xray',
+        '/usr/local/x-ui/bin/xray-linux-amd64',
+    ]
+    for candidate in candidates:
+        found = _valid_xray(candidate)
+        if found:
+            return found
+    return ''
+
+
+def recommended_slots():
+    try:
+        for line in Path('/proc/meminfo').read_text().splitlines():
+            if line.startswith('MemTotal:'):
+                kb = int(line.split()[1])
+                break
+        else:
+            return 4
+    except (OSError, ValueError):
+        return 4
+    if kb < 900_000:
+        return 1
+    if kb < 1_500_000:
+        return 2
+    if kb < 3_000_000:
+        return 4
+    if kb < 6_000_000:
+        return 8
+    return MAX_DEFAULT_SLOTS
+
+
 def process_identity(pid):
     try:
         stat = Path('/proc/' + str(pid) + '/stat').read_text()
@@ -144,12 +315,22 @@ class Runner:
 
 
 class Installer:
-    def __init__(self, stage, job_id, layout=None, runner=None):
+    def __init__(self, stage, job_id, layout=None, runner=None, admin_path=None,
+                 admin_password=None, xray_bin='', slots=None):
         if not re.fullmatch(r'[A-Za-z0-9-]{8,64}',job_id): raise ValueError('invalid_job_id')
         self.stage = Path(stage) if stage else None
         self.id = job_id
         self.l = layout or Layout()
         self.r = runner or Runner()
+        self.admin_path = normalize_admin_path(admin_path)
+        self.admin_password = validate_admin_password(admin_password)
+        self.xray_bin = str(xray_bin or '').strip()
+        if slots is not None:
+            try: slots = int(slots)
+            except (TypeError, ValueError): raise ValueError('invalid_slots') from None
+            if not 1 <= slots <= MAX_DEFAULT_SLOTS:
+                raise ValueError('invalid_slots')
+        self.slots = slots
     def progress(self, phase, **extra):
         print(MESSAGES[phase] + '…', flush=True)
         mark(self.l,self.id,phase,**extra)
@@ -244,7 +425,19 @@ class Installer:
         config=self.l.path('etc/xnvgatebox/pool.json');config.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
         if not config.exists():shutil.copyfile(self.stage/'config/settings.json',config);config.chmod(0o600)
         env=self.l.path('etc/default/xnvgatebox-fanout');env.parent.mkdir(parents=True,exist_ok=True)
-        if not env.exists():env.write_text('FANOUT_VALIDATED_POOL_FILE=/var/lib/xnvgatebox/pool/node_pool.json\nFANOUT_SLOT_PORT_BASE=17928\n');env.chmod(0o600)
+        if not env.exists():
+            atomic_text(env, 'FANOUT_VALIDATED_POOL_FILE=/var/lib/xnvgatebox/pool/node_pool.json\nFANOUT_SLOT_PORT_BASE=17928\n')
+        else:
+            env.chmod(0o600)
+        env_values={}
+        own_xray=(self.l.work/'bin/xray').resolve()
+        if self.xray_bin and Path(self.xray_bin).resolve() != own_xray:
+            env_values['FANOUT_XRAY_BIN']=self.xray_bin
+        else:
+            env_values['FANOUT_XRAY_BIN']=None
+        if self.slots is not None:
+            env_values['FANOUT_DEFAULT_SLOTS']=str(self.slots)
+        upsert_env_file(env, env_values)
         settings=self.l.work/'settings.json'
         if not settings.exists():atomic_json(settings,{'port':8899,'listen_addr':'0.0.0.0','residential_only':False})
         if pool is not None:
@@ -255,6 +448,13 @@ class Installer:
             if p.suffix in ('.service','.timer') and p.name in UNITS:
                 shutil.copyfile(p,units/p.name);(units/p.name).chmod(0o644)
         self.r.run(['systemctl','daemon-reload'])
+    def apply_admin_identity(self):
+        """首次安装写入用户指定的管理路径/密码；未指定时保留随机生成。"""
+        if self.admin_path is not None:
+            atomic_text(self.l.work/'basepath', self.admin_path + '\n')
+        if self.admin_password is not None:
+            atomic_text(self.l.work/'password', self.admin_password + '\n')
+
     def health(self, expected):
         # Only localhost/private configured bind address, no proxy, redirects,
         # credentials or management path in output. Verify the actual process.
@@ -307,10 +507,24 @@ class Installer:
         init_job(self.l, self.id)
         if self.l.journal.exists():self.recover()
         self.progress('preparing',target=(self.stage/'VERSION').read_text().strip())
+        existing_env=read_env_file(self.l.path('etc/default/xnvgatebox-fanout'))
+        fresh=not self.l.lib.exists()
+        self.xray_bin=discover_xray(self.xray_bin, existing_env, auto_detect=fresh)
+        if self.slots is None and fresh:
+            self.slots=recommended_slots()
+        if self.xray_bin:
+            print('复用现有 Xray：'+self.xray_bin,flush=True)
+        else:
+            print('未找到可复用 Xray，使用安装包内置版本。',flush=True)
+        if self.slots is not None:
+            print('默认 VPN Gate 出口数：%d' % self.slots,flush=True)
+        if self.admin_path is not None:
+            print('管理路径：使用自定义值（不在此处显示）',flush=True)
+        if self.admin_password is not None:
+            print('管理密码：使用自定义值（不在此处显示）',flush=True)
         pool=self.prepare_pool()  # Local validation only; never wait for the upstream.
         before=self.service_snapshot()
         existing=[n for n in OWNED if self.l.path(n).exists() or self.l.path(n).is_symlink()]
-        fresh=not self.l.lib.exists()
         initial_direct=fresh and not self.l.work.exists()
         backup_dir=self.l.path('var/backups/xnvgatebox')/('install-'+self.id)
         backup_dir.mkdir(parents=True,exist_ok=False,mode=0o700)
@@ -327,6 +541,7 @@ class Installer:
                 self.r.run([self.stage/'bin/xnvgatebox-manager','-check-state','-dir',self.l.work],stdout=subprocess.DEVNULL)
             record['phase']='installing';self.journal(record);self.progress('installing')
             self.apply_files(pool)
+            self.apply_admin_identity()
             record['phase']='health';self.journal(record);self.progress('health')
             if fresh or before[UNITS[0]]['active']:
                 self.r.run(['systemctl','start',UNITS[0]]);self.health((self.stage/'VERSION').read_text().strip())
@@ -353,10 +568,18 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['extract','install','recover','init','mark','status'])
     p.add_argument('--archive');p.add_argument('--stage');p.add_argument('--expected-version',default='')
     p.add_argument('--job-id',default='');p.add_argument('--phase',default='preparing');p.add_argument('--target',default='')
+    p.add_argument('--admin-path',default=None)
+    p.add_argument('--admin-password-file',default='')
+    p.add_argument('--xray-bin',default='')
+    p.add_argument('--slots',type=int,default=None)
     args=p.parse_args();l=Layout()
     try:
+        password=None
+        if args.admin_password_file:
+            password=Path(args.admin_password_file).read_text().strip()
+            if not password: raise ValueError('empty_admin_password')
         if args.command=='extract':checked_archive(args.archive,Path(args.stage),args.expected_version)
-        elif args.command=='install':Installer(args.stage,args.job_id).install()
+        elif args.command=='install':Installer(args.stage,args.job_id,admin_path=args.admin_path,admin_password=password,xray_bin=args.xray_bin,slots=args.slots).install()
         elif args.command=='recover':Installer(None,args.job_id).recover()
         elif args.command=='init':
             if not re.fullmatch(r'[A-Za-z0-9-]{8,64}',args.job_id):raise ValueError('invalid_job')

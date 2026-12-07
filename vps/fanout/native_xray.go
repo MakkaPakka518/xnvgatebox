@@ -7,21 +7,50 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
 // xrayCandidates 是自建模式查找 xray 二进制的位置，按优先级排列。
-// 优先用 fanout 自己装的那份，避免和别人的 xray 抢版本。
+// 显式环境变量优先；其次复用 TG Persona / Docker 卷里的 Xray，最后才用
+// fanout 自己安装包里的那份，避免重复下载和版本分叉。
 func xrayCandidates(workDir string) []string {
-	return []string{
-		filepath.Join(workDir, "bin", "xray"),
-		"/usr/local/bin/xray",
-		"/usr/bin/xray",
-		// 接管 3x-ui 时机器上通常只有面板自带的这份，文件名带平台后缀
-		fmt.Sprintf("/usr/local/x-ui/bin/xray-%s-%s", runtime.GOOS, xuiArchSuffix()),
+	out := make([]string, 0, 16)
+	add := func(path string) {
+		path = strings.TrimSpace(path)
+		if path != "" {
+			out = append(out, path)
+		}
 	}
+
+	add(os.Getenv("FANOUT_XRAY_BIN"))
+	if relay := strings.TrimSpace(os.Getenv("TG_RELAY_DIR")); relay != "" {
+		add(filepath.Join(relay, "bin", "xray"))
+	}
+	// TG Persona 的默认位置：宿主机直装和默认 Docker 数据卷。
+	add("/app/data/relay/bin/xray")
+	add("/var/lib/docker/volumes/tg-persona-data/_data/relay/bin/xray")
+	for _, pattern := range []string{
+		"/var/lib/docker/volumes/tg-persona*/_data/relay/bin/xray",
+		"/var/lib/docker/volumes/*/_data/relay/bin/xray",
+		"/home/*/tgp-persona/data/relay/bin/xray",
+		"/opt/tgp-persona/data/relay/bin/xray",
+	} {
+		matches, _ := filepath.Glob(pattern)
+		sort.Strings(matches)
+		for _, path := range matches {
+			add(path)
+		}
+	}
+
+	add(filepath.Join(workDir, "bin", "xray"))
+	add("/usr/local/bin/xray")
+	add("/usr/bin/xray")
+	// 接管 3x-ui 时机器上通常只有面板自带的这份，文件名带平台后缀
+	add(fmt.Sprintf("/usr/local/x-ui/bin/xray-%s-%s", runtime.GOOS, xuiArchSuffix()))
+	return out
 }
 
 // xuiArchSuffix 把 Go 的 GOARCH 映射成 3x-ui 给 xray 二进制起名用的后缀。
@@ -44,13 +73,19 @@ func xuiArchSuffix() string {
 func findXray(workDir string) (string, error) {
 	for _, p := range xrayCandidates(workDir) {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0111 != 0 {
+			if resolved, err := filepath.EvalSymlinks(p); err == nil {
+				return resolved, nil
+			}
 			return p, nil
 		}
 	}
 	if p, err := exec.LookPath("xray"); err == nil {
+		if resolved, err := filepath.EvalSymlinks(p); err == nil {
+			return resolved, nil
+		}
 		return p, nil
 	}
-	return "", fmt.Errorf("找不到 xray 可执行文件，装一份到 %s 或 /usr/local/bin/xray",
+	return "", fmt.Errorf("找不到 xray 可执行文件；可设置 FANOUT_XRAY_BIN，或安装到 %s、/usr/local/bin/xray，或先让 TG Persona 安装 Xray",
 		filepath.Join(workDir, "bin", "xray"))
 }
 

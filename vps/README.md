@@ -13,9 +13,11 @@ curl -fsSL https://raw.githubusercontent.com/hanhaoops/xnvgatebox/v0.9.6/vps/ins
 
 只下载本项目 GitHub Release 的完整包和 SHA256，固定 Xray 在构建时验证官方归档摘要。安装器检查归档路径、类型、重复项、完整文件清单、成员摘要和正式版本构建信息。下载、包校验及本地候选配置检查在停止旧服务之前完成；安装不请求 VPN Gate 来源，保留旧池，没有旧池也可安装。候选由后台或定时器获取。登录后可独立配置本机直出及第三方 SOCKS5，VPN Gate 等待候选，不自动回落直出。
 
-`xnvgatebox access` 查看管理地址和密码，`xnvgatebox version` 查看版本。管理页默认监听 8899，使用随机路径和密码；服务器防火墙需允许管理端口及实际公开接入端口。内部 SOCKS 仅监听本机，外部 SOCKS 需在界面显式启用。
+首次安装会询问管理路径、管理密码、Xray 路径和默认出口数；直接回车则管理入口随机生成、Xray 自动复用、出口数按内存推荐。非交互部署可用 `--admin-path`、`--admin-password-file`、`--xray-bin`、`--slots`。`xnvgatebox access` 查看管理地址和密码，`xnvgatebox version` 查看版本。管理页默认监听 8899；服务器防火墙需允许管理端口及实际公开接入端口。内部 SOCKS 仅监听本机，外部 SOCKS 需在界面显式启用。
 
-上面的一键安装命令已接上 `xnvgatebox access`，安装成功后直接显示登录信息。首次安装生成独立随机路径、密码和订阅凭据；已有安装更新时继续保留原值。查看命令不会重置密码。重装系统后的全新测试会生成新身份，旧链接需更新或在之后有意恢复备份。
+上面的一键安装命令已接上 `xnvgatebox access`，安装成功后直接显示登录信息。首次安装未填写管理路径/密码时生成独立随机值和订阅凭据；已有安装更新时继续保留原值，除非显式传入 `--admin-path` / `--admin-password-file`。查看命令不会重置密码。重装系统后的全新测试会生成新身份，旧链接需更新或在之后有意恢复备份。
+
+安装器会优先复用本机 TG Persona 的 Xray 二进制：宿主机 `/home/*/tgp-persona/data/relay/bin/xray`、默认 Docker 卷 `/var/lib/docker/volumes/tg-persona-data/_data/relay/bin/xray` 及其他 `*/_data/relay/bin/xray` 数据卷；也可用 `--xray-bin` 指定。未找到时使用安装包内置 Xray。复用只共享可执行文件，xnvgatebox 仍启动自己的 Xray 进程，不接管 TG Persona 的代理配置。
 
 更新入口为“设置 → 版本与更新”或 `xnvgatebox update`；`xnvgatebox check-update` 检查最新正式版，`xnvgatebox update-status` 查看结果。可用 `xnvgatebox update --version v0.9.6` 指定正式版本。旧 v0.4.0 先执行新版安装命令迁移。网页任务独立于管理服务，更新后重新登录查看结果。
 

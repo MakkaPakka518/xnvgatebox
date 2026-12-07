@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"strings"
@@ -31,6 +32,7 @@ func openNative(workDir string) (*Native, error) {
 	if err != nil {
 		return nil, err
 	}
+	log.Printf("内置接入使用 Xray: %s", bin)
 	proc := &xrayProc{bin: bin, dir: workDir}
 	proc.reapOrphan()
 	if err := recoverConfigTransaction(workDir, nativeJournal, nativeConfigFiles); err != nil {

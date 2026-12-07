@@ -22,13 +22,15 @@ if command -v apt-get >/dev/null; then apt-get update && apt-get install -y ca-c
 curl -fsSL https://raw.githubusercontent.com/hanhaoops/xnvgatebox/v0.9.6/vps/install.sh -o /tmp/xnvgatebox-install.sh && bash /tmp/xnvgatebox-install.sh --version v0.9.6 && xnvgatebox access
 ```
 
-安装完成后显示随机生成的管理地址和密码。之后可随时查看：
+首次安装会询问管理路径、管理密码、Xray 路径和默认出口数；直接回车则管理入口随机生成、Xray 自动复用、出口数按内存推荐。非交互部署可用 `--admin-path`、`--admin-password-file`、`--xray-bin`、`--slots`。安装完成后显示管理地址和密码，之后可随时查看：
 
 ```sh
 xnvgatebox access
 ```
 
 在浏览器打开管理地址并登录。防火墙需放行管理端口（默认 `8899`）及实际使用的接入端口；系统和服务商的防火墙都需检查。
+
+如果本机已装 TG Persona，安装器会优先复用它的 Xray 二进制（宿主机目录或 Docker 数据卷），不再额外下载一份；也可用 `--xray-bin` 显式指定。复用只共享二进制，xnvgatebox 仍运行自己的 Xray 进程和配置，不会接管或重启 TG Persona 的代理。
 
 CentOS 首次安装会编译 SSTP 客户端，耗时和内存需求高于 Debian / Ubuntu，请等待依赖安装与构建完成。
 
@@ -43,7 +45,7 @@ CentOS 首次安装会编译 SSTP 客户端，耗时和内存需求高于 Debian
 3. 复制订阅
 4. 导入使用
 
-可先用默认的“VPS 本机直出”测试客户端接入。未设置数量且无旧 Slot 时，取得候选后自动创建 16 个 VPN Gate 出口并按当前并发连接，无需先设置数量或检测全部候选；已有数量（含 0）和旧出口保留。可按需调整数量或添加自己的 SOCKS5，出口就绪后更新客户端订阅。候选刷新显示等待时间、完成结果和上次成功获取时间。详细操作见 [首次使用](docs/FIRST_USE.md)。
+可先用默认的“VPS 本机直出”测试客户端接入。未设置数量且无旧 Slot 时，取得候选后按安装时的默认出口数自动创建 VPN Gate 出口并按当前并发连接；默认值由安装器按内存推荐（1GB 约 2 个，2GB 约 4 个，4GB 约 8 个，更大 16 个），也可用 `--slots` 或面板修改。已有数量（含 0）和旧出口保留。可按需调整数量或添加自己的 SOCKS5，出口就绪后更新客户端订阅。候选刷新显示等待时间、完成结果和上次成功获取时间。详细操作见 [首次使用](docs/FIRST_USE.md)。
 
 「候选节点 → 周期任务」可分别设置来源刷新和候选检测，默认每 60 分钟一次，最低 30 分钟，也可关闭；检测沿用用户设置的并发。同一自动任务不重叠，刷新失败保留旧候选。所有获取与检测均由自己的 VPS 执行。
 

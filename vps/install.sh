@@ -4,15 +4,20 @@ umask 077
 [[ $(id -u) == 0 ]] || { echo '请以 root 运行'; exit 1; }
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || { echo '当前发布包支持 Linux amd64'; exit 1; }
 package=''; release_tag=''; job_id=''
+admin_path=''; admin_password=''; admin_password_file=''; xray_bin=''; slots=''
 while (($#)); do
   case "$1" in
-    --package|--version|--job-id|--mode)
+    --package|--version|--job-id|--mode|--admin-path|--admin-password-file|--xray-bin|--slots)
       (($# >= 2)) || { echo "参数缺少值: $1"; exit 1; }
       case "$1" in
         --package) package=$2 ;;
         --version) release_tag=$2 ;;
         --job-id) job_id=$2 ;;
         --mode) [[ $2 == vps ]] || { echo '仅支持 --mode vps'; exit 1; } ;;
+        --admin-path) admin_path=$2 ;;
+        --admin-password-file) admin_password_file=$2 ;;
+        --xray-bin) xray_bin=$2 ;;
+        --slots) slots=$2 ;;
       esac
       shift 2 ;;
     *) echo "未知参数: $1"; exit 1 ;;
@@ -113,6 +118,47 @@ SPEC
   fi
 fi
 echo '检查系统依赖…'
+fresh=1
+if [[ -e /usr/local/lib/xnvgatebox/VERSION || -e /var/lib/xnvgatebox/fanout/settings.json ]]; then
+  fresh=0
+fi
+if ((fresh)) && [[ -t 0 ]]; then
+  echo
+  echo '首次安装设置（直接回车使用随机值/推荐值）'
+  if [[ -z $admin_path ]]; then
+    read -rp '管理路径（字母数字-_, 留空随机生成）: ' admin_path || true
+  fi
+  if [[ -z $admin_password_file ]]; then
+    read -rsp '管理密码（至少 4 位，留空随机生成）: ' admin_password || true
+    echo
+  fi
+  if [[ -z $xray_bin ]]; then
+    read -rp 'Xray 路径（留空自动复用 TG Persona/系统的 Xray，找不到用内置）: ' xray_bin || true
+  fi
+  if [[ -z $slots ]]; then
+    recommended_slots=$(python3 - <<'PY_SLOTS'
+from pathlib import Path
+try:
+    kb = next(int(x.split()[1]) for x in Path('/proc/meminfo').read_text().splitlines() if x.startswith('MemTotal:'))
+except Exception:
+    kb = 2_000_000
+print(1 if kb < 900_000 else 2 if kb < 1_500_000 else 4 if kb < 3_000_000 else 8 if kb < 6_000_000 else 16)
+PY_SLOTS
+)
+    read -rp "默认 VPN Gate 出口数（1-16，留空推荐 ${recommended_slots}）: " slots || true
+    slots=${slots:-$recommended_slots}
+  fi
+fi
+admin_path=${admin_path#/}; admin_path=${admin_path%/}
+[[ -z $admin_path || $admin_path =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo '管理路径只能用字母、数字、- 和 _，且不超过 64 位'; exit 1; }
+[[ -z $slots || ($slots =~ ^[0-9]+$ && slots -ge 1 && slots -le 16) ]] || { echo '出口数量必须是 1-16'; exit 1; }
+if [[ -n $admin_password ]]; then
+  printf '%s\n' "$admin_password" > "$task_tmp/admin-password"
+  chmod 600 "$task_tmp/admin-password"
+  admin_password_file="$task_tmp/admin-password"
+  unset admin_password
+fi
+
 python3 -c 'import sys; assert sys.version_info >= (3,9), "需要 Python 3.9+"'
 for dependency in curl python3 openvpn ip iptables sstpc pppd unshare mount sysctl; do
   command -v "$dependency" >/dev/null || { echo "缺少系统依赖：$dependency"; exit 1; }
@@ -191,6 +237,11 @@ with tarfile.open(base/name) as t:
         if m.isdir():p.mkdir(parents=True,exist_ok=True,mode=0o700)
         else:p.parent.mkdir(parents=True,exist_ok=True,mode=0o700);p.write_bytes(files[m.name]);p.chmod(m.mode & 0o777)
 PY
-python3 "$task_tmp/unpack/deploy/installer.py" install --stage "$task_tmp/unpack" --job-id "$job_id"
+install_args=(install --stage "$task_tmp/unpack" --job-id "$job_id")
+[[ -z $admin_path ]] || install_args+=(--admin-path "$admin_path")
+[[ -z $admin_password_file ]] || install_args+=(--admin-password-file "$admin_password_file")
+[[ -z $xray_bin ]] || install_args+=(--xray-bin "$xray_bin")
+[[ -z $slots ]] || install_args+=(--slots "$slots")
+python3 "$task_tmp/unpack/deploy/installer.py" "${install_args[@]}"
 echo '安装完成。查看管理地址和密码：xnvgatebox access'
 echo '首次使用：设置出口 → 等待就绪 → 复制订阅 → 导入使用。'

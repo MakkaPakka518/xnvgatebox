@@ -1863,7 +1863,7 @@
         cancelled: "已取消",
         pool_refresh_failed_previous_pool_retained: "来源刷新失败，保留旧清单",
         allocation_failed: "出口分配等待重试",
-        default_initialization_failed: "默认 16 个出口尚未创建，请检查实例容量或调整目标数量",
+        default_initialization_failed: "默认出口尚未创建，请检查实例容量或调整目标数量",
         auto_binding_failed: "入站绑定等待重试",
         tcp_unreachable: "TCP 端口暂不可达",
         network_capacity_exhausted: "实例网络地址已分配完，无法建立临时连接",
@@ -2262,7 +2262,7 @@
           " 个 · 停止 " +
           (s.stopped || 0) +
           " 个。候选不足时保留策略等待，不强求指定国家当时必须有节点。" +
-          (s.target_configured === false && !s.allocated ? " 取得候选后将自动创建 16 个出口，无需先设置数量。" : "") +
+          (s.target_configured === false && !s.allocated ? " 取得候选后将自动创建 " + (s.default_target || 16) + " 个出口，无需先设置数量。" : "") +
           (s.plan_error ? " " + (errors[s.plan_error] || "计划等待重试") : "");
         const m = s.memory || {},
           used = Math.max(0, (m.MemTotal || 0) - (m.MemAvailable || 0)),
@@ -3383,7 +3383,7 @@
           toast("请等待状态读取完成");
           return;
         }
-        $("targetCount").value = summary.target_configured === false ? (summary.suggested_target || 16) : summary.target;
+        $("targetCount").value = summary.target_configured === false ? (summary.suggested_target || summary.default_target || 16) : summary.target;
 
         $("targetCountry").value = summary.plan?.policy?.country || "";
         $("targetServer").value =
