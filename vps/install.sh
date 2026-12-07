@@ -43,6 +43,7 @@ missing=0
 for dependency in curl python3 openvpn ip iptables sstpc pppd unshare mount sysctl; do
   command -v "$dependency" >/dev/null || missing=1
 done
+
 if ((missing)); then
   echo '准备系统依赖…'
   if [[ $package_family == deb ]]; then
@@ -117,7 +118,13 @@ SPEC
     fi
   fi
 fi
+
 echo '检查系统依赖…'
+python3 -c 'import sys; assert sys.version_info >= (3,9), "需要 Python 3.9+"'
+for dependency in curl python3 openvpn ip iptables sstpc pppd unshare mount sysctl; do
+  command -v "$dependency" >/dev/null || { echo "缺少系统依赖：$dependency"; exit 1; }
+done
+
 fresh=1
 if [[ -e /usr/local/lib/xnvgatebox/VERSION || -e /var/lib/xnvgatebox/fanout/settings.json ]]; then
   fresh=0
@@ -159,10 +166,6 @@ if [[ -n $admin_password ]]; then
   unset admin_password
 fi
 
-python3 -c 'import sys; assert sys.version_info >= (3,9), "需要 Python 3.9+"'
-for dependency in curl python3 openvpn ip iptables sstpc pppd unshare mount sysctl; do
-  command -v "$dependency" >/dev/null || { echo "缺少系统依赖：$dependency"; exit 1; }
-done
 [[ -n $job_id ]] || job_id=$(python3 -c 'import secrets;print(secrets.token_hex(12))')
 status_helper=/usr/local/lib/xnvgatebox/deploy/installer.py
 [[ -f $status_helper ]] || status_helper=/var/lib/xnvgatebox-deploy/recover.py
