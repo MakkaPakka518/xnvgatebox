@@ -99,10 +99,9 @@ func checkMigrationState(dir string, maxSlots, defaultPort int) migrationReport 
 		if err != nil {
 			issue("settings.json", "invalid_settings")
 		} else {
+			// 订阅口令允许为空：老版本没有该字段，首次访问订阅接口时才会生成。
+			// 迁移检查是只读的，不能在这里补写，更不能因此拒绝升级。
 			settings = loaded
-			if strings.TrimSpace(settings.SubToken) == "" {
-				issue("settings.json", "missing_subscription_token")
-			}
 		}
 	}
 	if blob, ok := read("password", false); ok && strings.TrimSpace(string(blob)) == "" {

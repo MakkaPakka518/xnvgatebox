@@ -238,7 +238,6 @@ func TestMigrationCheckInvalidFilesDoNotLeakValues(t *testing.T) {
 	for _, tc := range []struct{ file, content string }{
 		{"settings.json", "null"},
 		{"settings.json", `{"port":-1,"sub_token":"fixture-private-token"}`},
-		{"settings.json", `{"port":8899}`},
 		{"password", "\n"},
 		{"basepath", "fixture-private-entry/forbidden"},
 		{"native.json", "null"},
@@ -319,5 +318,26 @@ func TestMigrationCheckRejectsLinkedAndMissingFiles(t *testing.T) {
 		if runMigrationCheck(&output, dir, 3, 8899) != 1 || strings.Contains(output.String(), "fixture-external") {
 			t.Fatal("missing/linked snapshot file accepted or external content exposed")
 		}
+	}
+}
+
+func TestMigrationCheckAcceptsLegacySettingsWithoutSubToken(t *testing.T) {
+	dir := migrationFixture(t)
+	blob, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings map[string]any
+	if err := json.Unmarshal(blob, &settings); err != nil {
+		t.Fatal(err)
+	}
+	delete(settings, "sub_token")
+	blob, _ = json.Marshal(settings)
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), blob, 0600); err != nil {
+		t.Fatal(err)
+	}
+	report := checkMigrationState(dir, 32, 8899)
+	if !report.ConfigValid {
+		t.Fatalf("legacy settings without sub_token rejected: %+v", report.Issues)
 	}
 }
