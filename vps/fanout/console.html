@@ -824,13 +824,13 @@
         }
         #candidates tbody tr.node-row {
           display: grid;
-          grid-template-columns: 24px minmax(0, 1fr) auto;
+          position: relative;
+          grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr);
           grid-template-areas:
-            "pick main action"
-            "pick country country"
-            "pick exit exit"
-            "pick result result"
-            "pick latency checked";
+            "pick main main"
+            "pick country exit"
+            "pick result latency"
+            "pick checked checked";
           gap: 9px 10px;
           padding: 14px;
           border: 1px solid var(--line);
@@ -857,7 +857,7 @@
         }
         #candidates td.node-main {
           grid-area: main;
-          padding-right: 6px;
+          padding-right: 72px;
           font-size: 15px;
           font-weight: 500;
           line-height: 1.3;
@@ -900,11 +900,12 @@
         }
         #candidates td.node-checked {
           grid-area: checked;
-          text-align: right;
+          text-align: left;
         }
         #candidates td.node-action {
-          grid-area: action;
-          align-self: start;
+          position: absolute;
+          top: 12px;
+          right: 12px;
         }
         #candidates td.node-action button {
           min-height: 36px;
