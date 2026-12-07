@@ -265,6 +265,21 @@ func openvpnCipherArgs() []string {
 	return []string{"--ncp-ciphers", ciphers}
 }
 
+// sanitizeOpenVPNConfig 去掉节点配置里自带的 data-ciphers 行。
+// VPN Gate 下发的配置带这一行，OpenVPN 2.4 会在读取配置阶段直接报错，
+// 连命令行的 --ncp-ciphers 都来不及生效。
+func sanitizeOpenVPNConfig(config string) string {
+	var out strings.Builder
+	for _, line := range strings.SplitAfter(config, "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) > 0 && strings.EqualFold(fields[0], "data-ciphers") {
+			continue
+		}
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
 func openvpnSupportsDataCiphers(versionOutput string) bool {
 	fields := strings.Fields(versionOutput)
 	for i, field := range fields {
@@ -289,7 +304,7 @@ func openvpnSupportsDataCiphers(versionOutput string) bool {
 func (t *Tunnel) startOpenVPN(dir string) error {
 	ns := t.nsName()
 	cfgPath := filepath.Join(dir, ns+".ovpn")
-	if err := os.WriteFile(cfgPath, []byte(t.Node.Config), 0600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte(sanitizeOpenVPNConfig(t.Node.Config)), 0600); err != nil {
 		return fmt.Errorf("写配置失败: %w", err)
 	}
 	authPath := filepath.Join(dir, "auth.txt")
