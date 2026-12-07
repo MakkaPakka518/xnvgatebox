@@ -1483,6 +1483,15 @@
                     autocomplete="new-password"
                   />
                 </div>
+                <div class="field full">
+                  <label for="settingNodeType">自动节点类型</label
+                  ><select id="settingNodeType">
+                    <option value="vless-reality">VLESS + REALITY</option>
+                    <option value="ss2022">Shadowsocks 2022</option>
+                    <option value="socks5">SOCKS5</option>
+                  </select>
+                  <small>只影响之后新建的自动出口入口。</small>
+                </div>
               </div>
               <button class="primary" type="submit">保存设置</button>
               <p><small>改变端口或路径后，请使用新的管理地址登录。</small></p>
@@ -3770,6 +3779,7 @@
         $("settingPort").value = s.port;
         $("settingListen").value = s.listen_addr;
         $("settingPath").value = s.base_path;
+        $("settingNodeType").value = s.node_type || "vless-reality";
         settingsLoaded = true;
       }
       $("settingsForm").onsubmit = (e) => {
@@ -3779,6 +3789,7 @@
             port: Number($("settingPort").value),
             listen_addr: $("settingListen").value.trim(),
             base_path: $("settingPath").value.trim(),
+            node_type: $("settingNodeType").value,
           };
           if ($("settingPassword").value)
             data.password = $("settingPassword").value;

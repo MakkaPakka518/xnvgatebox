@@ -17,6 +17,7 @@ func (n *Native) ensureSlotInbounds(tunnels []*Tunnel, serverName string) error 
 		used[t.Port] = true
 	}
 	checkedReality := false
+	nodeType := getWebSettings().nodeType()
 	// A restored Slot can already be dialing a new host while its legacy
 	// inbound still names the previous host. Migrate all previous bindings
 	// first, before another Slot can reuse that hostname or create a duplicate.
@@ -71,7 +72,7 @@ func (n *Native) ensureSlotInbounds(tunnels []*Tunnel, serverName string) error 
 		if found {
 			continue
 		}
-		if !checkedReality {
+		if nodeType == nodeTypeVLESSReality && !checkedReality {
 			if err := checkRealityDest(serverName+":443", serverName); err != nil {
 				return fmt.Errorf("REALITY 目标站点不可用: %w", err)
 			}
@@ -85,8 +86,18 @@ func (n *Native) ensureSlotInbounds(tunnels []*Tunnel, serverName string) error 
 				return err
 			}
 		}
-		ib, err := n.prepareInbound(NewInboundSpec{realityChecked: true, Protocol: "vless", Network: "tcp", Security: "reality", Port: port,
-			Remark: fmt.Sprintf("出口 %02d", v.Slot), Dest: serverName + ":443", ServerNames: serverName, Fingerprint: "chrome"}, used)
+		spec := NewInboundSpec{Port: port, Remark: fmt.Sprintf("出口 %02d", v.Slot)}
+		switch nodeType {
+		case nodeTypeSS2022:
+			spec.Protocol, spec.Network, spec.Security = "shadowsocks", "tcp", "none"
+		case nodeTypeSOCKS5:
+			spec.Protocol, spec.Network, spec.Security = "socks", "tcp", "none"
+		default:
+			spec.Protocol, spec.Network, spec.Security = "vless", "tcp", "reality"
+			spec.realityChecked = true
+			spec.Dest, spec.ServerNames, spec.Fingerprint = serverName+":443", serverName, "chrome"
+		}
+		ib, err := n.prepareInbound(spec, used)
 		if err != nil {
 			return err
 		}

@@ -419,6 +419,7 @@ func apiSettings(auth *Auth, srv *webServer) http.HandlerFunc {
 			"listen_addr":      listen,
 			"has_password":     true,
 			"residential_only": cfg.residentialOnly(),
+			"node_type":        cfg.nodeType(),
 			"version":          version,
 		})
 	}

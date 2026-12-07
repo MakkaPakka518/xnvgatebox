@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -233,5 +234,37 @@ func TestShareLinkCarriesSecurityParams(t *testing.T) {
 	}, nativeClient{ID: "u", Enable: true}, "h")
 	if !strings.Contains(tl, "pinSHA256=AABB") {
 		t.Errorf("自签 TLS 链接要带证书指纹: %s", tl)
+	}
+}
+
+func TestShareLinkShadowsocks2022AndSOCKS5(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 16))
+	ss := shareLink(&nativeInbound{Port: 31001, Protocol: "shadowsocks", Method: ss2022Method, Remark: "SS 节点"}, nativeClient{Password: key, Enable: true}, "203.0.113.1")
+	if !strings.HasPrefix(ss, "ss://") || !strings.Contains(ss, "@203.0.113.1:31001#") {
+		t.Fatalf("ss 链接格式不对: %s", ss)
+	}
+	socks := shareLink(&nativeInbound{Port: 31002, Protocol: "socks", Remark: "SOCKS 节点"}, nativeClient{Email: "socks-user", Password: "socks-pass", Enable: true}, "203.0.113.1")
+	if !strings.HasPrefix(socks, "socks://socks-user:socks-pass@203.0.113.1:31002#") {
+		t.Fatalf("socks 链接格式不对: %s", socks)
+	}
+}
+
+func TestNativeInboundJSONForShadowsocksAndSOCKS(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString(make([]byte, 16))
+	ss := nativeInboundJSON(&nativeInbound{Port: 31001, Protocol: "shadowsocks", Method: ss2022Method, Clients: []nativeClient{{Password: key, Enable: true}}})
+	if ss["protocol"] != "shadowsocks" || ss["streamSettings"] != nil {
+		t.Fatalf("ss 入站不应带传输层: %v", ss)
+	}
+	settings := ss["settings"].(map[string]any)
+	if settings["method"] != ss2022Method || settings["password"] != key || settings["network"] != "tcp,udp" {
+		t.Fatalf("ss 设置不对: %v", settings)
+	}
+	socks := nativeInboundJSON(&nativeInbound{Port: 31002, Protocol: "socks", Clients: []nativeClient{{Email: "socks-user", Password: "socks-pass", Enable: true}}})
+	if socks["protocol"] != "socks" || socks["streamSettings"] != nil {
+		t.Fatalf("socks 入站不应带传输层: %v", socks)
+	}
+	socksSettings := socks["settings"].(map[string]any)
+	if socksSettings["udp"] != true {
+		t.Fatalf("出口 SOCKS5 应开启 UDP: %v", socksSettings)
 	}
 }

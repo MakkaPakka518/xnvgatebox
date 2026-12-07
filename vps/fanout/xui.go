@@ -1571,6 +1571,9 @@ func (x *XUI) CreateInbound(spec NewInboundSpec, tunnels []*Tunnel) (*CreatedInb
 	if err != nil {
 		return nil, err
 	}
+	if ns.Protocol == "shadowsocks" || ns.Protocol == "socks" {
+		return nil, fmt.Errorf("3x-ui 后端暂不支持 Shadowsocks 2022 或 SOCKS5 入口，请切换到自建后端")
+	}
 
 	// 借用自建模式那套入站描述来生成 streamSettings：TLS 自签证书、
 	// REALITY 密钥的生成逻辑两种后端完全一样，没必要写第二份。

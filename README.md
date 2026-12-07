@@ -3,6 +3,7 @@
 在自己的 VPS 上管理 VPN Gate、第三方 SOCKS5 和本机直出，通过一个订阅链接在 v2rayN 等客户端使用。
 
 - **多种出口**：自动连接 VPN Gate，也可手动添加固定 SOCKS5 地址、账号和密码。
+- **多种接入协议**：自动出口入口可选 VLESS + REALITY、Shadowsocks 2022 或 SOCKS5；手动新增入口同样支持。
 - **网页管理**：管理出口、接入、检测并发、周期任务、国家策略与订阅范围。
 - **统一订阅**：支持 v2rayN 与 Clash/Mihomo 格式，按本机直出、自定义代理、VPN Gate 排序，显示国家和自定义备注。
 - **独立运行**：内置 Xray，无需额外安装 3x-ui，也不需要 Cloudflare 或 GitHub 账号。

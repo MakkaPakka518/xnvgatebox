@@ -45,6 +45,17 @@ func normalizeInboundSpec(spec NewInboundSpec, used map[int]bool) (*normalizedSp
 	if !nativeSecurities[security] {
 		return nil, fmt.Errorf("不支持的安全层 %q", spec.Security)
 	}
+	if proto == "shadowsocks" || proto == "socks" {
+		if network != "tcp" {
+			return nil, fmt.Errorf("%s 只支持 TCP", proto)
+		}
+		if security != "none" {
+			return nil, fmt.Errorf("%s 不支持 TLS/REALITY", proto)
+		}
+		if spec.Vision {
+			return nil, fmt.Errorf("xtls-rprx-vision 只能用于 VLESS + TCP + TLS/REALITY")
+		}
+	}
 	// REALITY 靠模仿 TLS 握手工作，套在 ws/grpc 这类已有自己头部的传输上没有意义，
 	// Xray 也不接受这种组合
 	if security == "reality" && network != "tcp" && network != "xhttp" && network != "grpc" {

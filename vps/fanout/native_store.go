@@ -29,17 +29,19 @@ type nativeClient struct {
 type nativeInbound struct {
 	ID       int    `json:"id"`
 	Port     int    `json:"port"`
-	Protocol string `json:"protocol"` // vless | vmess | trojan
+	Protocol string `json:"protocol"` // vless | vmess | trojan | shadowsocks | socks
 	Network  string `json:"network"`  // tcp | ws | grpc | httpupgrade | xhttp
 	Path     string `json:"path"`     // ws/httpupgrade/xhttp 路径，grpc 用作 serviceName
 	Host     string `json:"host"`     // ws/httpupgrade/xhttp 的 Host 头
 	// Security 是传输层安全：none | tls | reality
-	Security string         `json:"security"`
-	TLS      *tlsConfig     `json:"tls,omitempty"`
-	Reality  *realityConfig `json:"reality,omitempty"`
-	Remark   string         `json:"remark"`
-	Enable   bool           `json:"enable"`
-	Clients  []nativeClient `json:"clients"`
+	Security string `json:"security"`
+	// Method 只对 shadowsocks 生效；为空时按 SS2022 AES-128 处理。
+	Method  string         `json:"method,omitempty"`
+	TLS     *tlsConfig     `json:"tls,omitempty"`
+	Reality *realityConfig `json:"reality,omitempty"`
+	Remark  string         `json:"remark"`
+	Enable  bool           `json:"enable"`
+	Clients []nativeClient `json:"clients"`
 	// BoundTo 保留旧版主机名绑定；BoundSlot 存在时以稳定编号为准。空绑定默认阻断
 	BoundTo     string           `json:"bound_to"`
 	BoundSlot   int              `json:"bound_slot,omitempty"`
@@ -153,6 +155,18 @@ func validateNativeStore(st *nativeStore) error {
 		}
 		if ib.SocksSlot != 0 && (ib.SocksSlot < 1 || ib.SocksSlot > maximumSlots || ib.BoundSlot != ib.SocksSlot || ib.Protocol != "socks" || ib.securityOrNone() != "none" || ib.netOrTCP() != "tcp" || len(ib.Clients) != 1 || validateCred(SocksCred{User: ib.Clients[0].Email, Pass: ib.Clients[0].Password}) != nil) {
 			return fmt.Errorf("外部 SOCKS 配置无效")
+		}
+		if ib.Protocol == "shadowsocks" {
+			method := ib.Method
+			if method == "" {
+				method = ss2022Method
+			}
+			if ib.netOrTCP() != "tcp" || ib.securityOrNone() != "none" || !validSS2022Method(method) || len(ib.Clients) != 1 || !validSS2022KeyForMethod(method, ib.Clients[0].Password) {
+				return fmt.Errorf("Shadowsocks 配置无效")
+			}
+		}
+		if ib.Protocol == "socks" && ib.SocksSlot == 0 && (ib.netOrTCP() != "tcp" || ib.securityOrNone() != "none" || len(ib.Clients) != 1 || validateCred(SocksCred{User: ib.Clients[0].Email, Pass: ib.Clients[0].Password}) != nil) {
+			return fmt.Errorf("SOCKS5 接入配置无效")
 		}
 		ids[ib.ID] = true
 		ports[ib.Port] = true

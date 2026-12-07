@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"log"
 	"net/url"
@@ -121,8 +122,13 @@ func (n *Native) InboundDetail(id int, publicHost string) (*InboundDetail, error
 	}
 	for _, c := range ib.Clients {
 		id := c.ID
-		if ib.Protocol == "trojan" {
+		switch ib.Protocol {
+		case "trojan":
 			id = c.Password
+		case "shadowsocks":
+			id = ib.Method
+		case "socks":
+			id = c.Email
 		}
 		detail.Clients = append(detail.Clients, ClientInfo{Email: c.Email, ID: id, Enable: c.Enable})
 		detail.Links = append(detail.Links, shareLink(ib, c, publicHost))
@@ -508,7 +514,7 @@ type NewInboundSpec struct {
 }
 
 // nativeProtocols 是自建模式支持的协议，与前端下拉保持一致。
-var nativeProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true}
+var nativeProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true}
 
 // CreateInbound 新建一个入站，端口留空时随机分配。
 func (n *Native) CreateInbound(spec NewInboundSpec, tunnels []*Tunnel) (*CreatedInbound, error) {
@@ -565,6 +571,20 @@ func shareLink(ib *nativeInbound, c nativeClient, host string) string {
 	net := ib.netOrTCP()
 	sec := ib.securityOrNone()
 
+	frag := url.PathEscape(ib.Remark)
+	switch ib.Protocol {
+	case "shadowsocks":
+		method := ib.Method
+		if method == "" {
+			method = ss2022Method
+		}
+		user := base64.RawURLEncoding.EncodeToString([]byte(method + ":" + c.Password))
+		return "ss://" + user + "@" + host + ":" + fmt.Sprint(ib.Port) + "#" + frag
+	case "socks":
+		user := url.UserPassword(c.Email, c.Password).String()
+		return "socks://" + user + "@" + host + ":" + fmt.Sprint(ib.Port) + "#" + frag
+	}
+
 	q := url.Values{}
 	q.Set("type", net)
 	q.Set("security", sec)
@@ -611,8 +631,6 @@ func shareLink(ib *nativeInbound, c nativeClient, host string) string {
 	if c.Flow != "" && ib.Protocol == "vless" {
 		q.Set("flow", c.Flow)
 	}
-
-	frag := url.PathEscape(ib.Remark)
 
 	switch ib.Protocol {
 	case "trojan":
@@ -756,13 +774,29 @@ func (n *Native) prepareInbound(spec NewInboundSpec, used map[int]bool) (*native
 		ib.Reality = conf
 	}
 
-	ib.Clients = []nativeClient{{
+	client := nativeClient{
 		Email:    fmt.Sprintf("%s-%d", proto, port),
 		ID:       newUUID(),
 		Password: randomHex(8),
 		Flow:     ns.Flow,
 		Enable:   true,
-	}}
+	}
+	switch proto {
+	case "shadowsocks":
+		key, err := newSS2022Key()
+		if err != nil {
+			return nil, err
+		}
+		ib.Method = ss2022Method
+		client.ID = ""
+		client.Password = key
+	case "socks":
+		// SOCKS5 用户名沿用 Email 字段，生成独立的认证凭据。
+		client.Email = fmt.Sprintf("socks-%d", port)
+		client.ID = ""
+		client.Password = randomHex(12)
+	}
+	ib.Clients = []nativeClient{client}
 
 	return ib, nil
 }

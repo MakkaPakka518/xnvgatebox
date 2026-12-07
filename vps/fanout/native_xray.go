@@ -199,28 +199,47 @@ func nativeInboundJSON(ib *nativeInbound) map[string]any {
 		}
 	}
 	settings["clients"] = clients
-	if ib.Protocol == "socks" {
+	switch ib.Protocol {
+	case "socks":
 		accounts := []any{}
 		for _, c := range ib.Clients {
 			if c.Enable {
 				accounts = append(accounts, map[string]any{"user": c.Email, "pass": c.Password})
 			}
 		}
-		settings = map[string]any{"auth": "password", "accounts": accounts, "udp": false}
+		// 出口 SOCKS5 同时支持 UDP；外部 SOCKS 入口保持原来只开 TCP 的行为。
+		settings = map[string]any{"auth": "password", "accounts": accounts, "udp": ib.SocksSlot == 0}
+	case "shadowsocks":
+		method := ib.Method
+		if method == "" {
+			method = ss2022Method
+		}
+		key := ""
+		for _, c := range ib.Clients {
+			if c.Enable {
+				key = c.Password
+				break
+			}
+		}
+		settings = map[string]any{"method": method, "password": key, "network": "tcp,udp"}
 	}
 	if ib.Protocol == "vless" {
 		settings["decryption"] = "none"
 	}
 
-	return map[string]any{
-		"tag":            ib.tag(),
-		"listen":         "0.0.0.0",
-		"port":           ib.Port,
-		"protocol":       ib.Protocol,
-		"settings":       settings,
-		"streamSettings": streamSettingsJSON(ib),
-		"sniffing":       map[string]any{"enabled": true, "destOverride": []any{"http", "tls"}},
+	out := map[string]any{
+		"tag":      ib.tag(),
+		"listen":   "0.0.0.0",
+		"port":     ib.Port,
+		"protocol": ib.Protocol,
+		"settings": settings,
 	}
+	// SS/SOCKS 没有传输层和安全层，给它们写 streamSettings 只会增加歧义。
+	if ib.Protocol != "shadowsocks" && ib.Protocol != "socks" {
+		out["streamSettings"] = streamSettingsJSON(ib)
+		out["sniffing"] = map[string]any{"enabled": true, "destOverride": []any{"http", "tls"}}
+	}
+	return out
 }
 
 // streamSettingsJSON 生成传输层配置：网络类型 + 安全层。

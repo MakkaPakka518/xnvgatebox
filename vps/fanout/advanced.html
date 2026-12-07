@@ -836,6 +836,8 @@
               <option value="vless">VLESS</option>
               <option value="vmess">VMess</option>
               <option value="trojan">Trojan</option>
+              <option value="shadowsocks">Shadowsocks 2022</option>
+              <option value="socks">SOCKS5</option>
             </select>
           </label>
           <label class="f">
@@ -1115,6 +1117,17 @@
             就能直接接管，都没有就用自建。
           </div>
 
+          <label class="f" style="margin-top: 16px"
+            ><span>自动节点类型</span>
+            <select id="setNodeType">
+              <option value="vless-reality">VLESS + REALITY</option>
+              <option value="ss2022">Shadowsocks 2022</option>
+              <option value="socks5">SOCKS5</option>
+            </select>
+          </label>
+          <div class="hint">
+            只影响之后新建的自动出口入口；已有出口入口保持不变，可在接入管理单独处理。
+          </div>
           <label class="chk" style="margin-top: 16px"
             ><input type="checkbox" id="setResi" /> 只用家宽节点</label
           >
@@ -1539,11 +1552,18 @@
       // 表单随协议/传输/安全层联动：只露出当前组合真正用得到的字段
       function syncNodeForm() {
         const proto = $("#nproto").value;
+        const simple = proto === "shadowsocks" || proto === "socks";
+        if (simple) {
+          $("#nnet").value = "tcp";
+          $("#nsec").value = "none";
+        }
+        $("#nnet").closest("label").hidden = simple;
+        $("#nsec").closest("label").hidden = simple;
         const net = $("#nnet").value;
         const sec = $("#nsec").value;
 
         // REALITY 靠模仿 TLS 握手工作，套在自带头部的传输上没有意义
-        const realityOK = net === "tcp" || net === "xhttp" || net === "grpc";
+        const realityOK = !simple && (net === "tcp" || net === "xhttp" || net === "grpc");
         const secSel = $("#nsec");
         for (const o of secSel.options) {
           if (o.value === "reality") o.disabled = !realityOK;
@@ -1569,6 +1589,14 @@
         $("#npathwrap").hidden = !needPath;
         $("#npathlabel").textContent = net === "grpc" ? "服务名" : "路径";
 
+        if (simple) {
+          $("#nnhint").textContent =
+            proto === "shadowsocks"
+              ? "自动生成 SS2022 密钥，客户端导入同一条链接即可"
+              : "自动生成 SOCKS5 用户名和密码，支持 TCP/UDP";
+        } else {
+          $("#nnhint").textContent = "";
+        }
         $("#nsechint").textContent =
           cur === "reality"
             ? "密钥与 shortId 自动生成"
@@ -2196,6 +2224,7 @@
           $("#setPort").value = s.port || "";
           $("#setListen").value = s.listen_addr || "0.0.0.0";
           $("#setResi").checked = s.residential_only !== false;
+          $("#setNodeType").value = s.node_type || "vless-reality";
           $("#setPathHint").textContent =
             "界面挂在这个路径下，扫端口的探不到。只能用字母数字和 - _。";
           $("#updCur").textContent = s.version || "-";
@@ -2292,6 +2321,7 @@
         if (port) body.port = port;
         body.listen_addr = $("#setListen").value;
         body.residential_only = $("#setResi").checked;
+        body.node_type = $("#setNodeType").value;
 
         const portChanged =
           curSettings &&

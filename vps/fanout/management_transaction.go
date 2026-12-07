@@ -20,6 +20,7 @@ type managementSettingsRequest struct {
 	Port            *int    `json:"port"`
 	ListenAddr      *string `json:"listen_addr"`
 	ResidentialOnly *bool   `json:"residential_only"`
+	NodeType        *string `json:"node_type"`
 }
 
 type preparedManagementListener struct {
@@ -52,6 +53,13 @@ func applyManagementSettings(auth *Auth, srv *webServer, in managementSettingsRe
 	if in.ResidentialOnly != nil {
 		v := *in.ResidentialOnly
 		next.ResidentialOnly = &v
+	}
+	if in.NodeType != nil {
+		v, err := normalizeNodeType(*in.NodeType)
+		if err != nil {
+			return err
+		}
+		next.NodeType = v
 	}
 	password := in.Password
 	if password != nil && *password == "" {
