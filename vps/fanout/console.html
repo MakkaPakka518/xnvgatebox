@@ -802,6 +802,146 @@
         .tablewrap {
           max-height: 65vh;
         }
+        #candidates .tablewrap {
+          max-height: none;
+          overflow: visible;
+        }
+        #candidates .tablecard {
+          border: 0;
+          background: transparent;
+          overflow: visible;
+        }
+        #candidates table {
+          display: block;
+          white-space: normal;
+        }
+        #candidates thead {
+          display: none;
+        }
+        #candidates tbody {
+          display: grid;
+          gap: 12px;
+        }
+        #candidates tbody tr.node-row {
+          display: grid;
+          grid-template-columns: 24px minmax(0, 1fr) auto;
+          grid-template-areas:
+            "pick main action"
+            "pick country country"
+            "pick exit exit"
+            "pick result result"
+            "pick latency checked";
+          gap: 9px 10px;
+          padding: 14px;
+          border: 1px solid var(--line);
+          border-radius: 14px;
+          background: var(--card);
+        }
+        #candidates tbody tr.node-row:last-child {
+          border-bottom: 1px solid var(--line);
+        }
+        #candidates tbody tr.node-row td {
+          min-width: 0;
+          padding: 0;
+          border: 0;
+          font-size: 13px;
+        }
+        #candidates td.pick {
+          grid-area: pick;
+          padding-top: 2px;
+        }
+        #candidates td.pick input {
+          width: 20px;
+          height: 20px;
+          margin: 0;
+        }
+        #candidates td.node-main {
+          grid-area: main;
+          padding-right: 6px;
+          font-size: 15px;
+          font-weight: 500;
+          line-height: 1.3;
+        }
+        #candidates td.node-main small {
+          max-width: none;
+          margin-top: 2px;
+          overflow-wrap: anywhere;
+          white-space: normal;
+          font-size: 11px;
+          font-weight: 400;
+        }
+        #candidates td.node-country {
+          grid-area: country;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        #candidates td.node-country::before {
+          flex: 0 0 auto;
+          margin: 0;
+        }
+        #candidates td.node-exit {
+          grid-area: exit;
+        }
+        #candidates td.node-exit small {
+          max-width: none;
+          margin-top: 2px;
+          color: var(--muted);
+        }
+        #candidates td.node-result {
+          grid-area: result;
+        }
+        #candidates td.node-result small {
+          max-width: none;
+          margin-top: 3px;
+        }
+        #candidates td.node-latency {
+          grid-area: latency;
+        }
+        #candidates td.node-checked {
+          grid-area: checked;
+          text-align: right;
+        }
+        #candidates td.node-action {
+          grid-area: action;
+          align-self: start;
+        }
+        #candidates td.node-action button {
+          min-height: 36px;
+          padding: 8px 12px;
+          border-radius: 10px;
+          white-space: nowrap;
+        }
+        #candidates td[data-label]::before {
+          content: attr(data-label);
+          display: block;
+          margin-bottom: 3px;
+          color: var(--muted);
+          font-size: 10px;
+          font-weight: 400;
+          letter-spacing: 0.02em;
+        }
+        #candidates tbody tr.empty-row {
+          display: block;
+          padding: 0;
+          border: 1px solid var(--line);
+          border-radius: 14px;
+          background: var(--card);
+        }
+        #candidates tbody tr.empty-row td.empty {
+          padding: 34px 16px;
+        }
+        #candidates .tools {
+          align-items: stretch;
+        }
+        #candidates .tools input[type="search"] {
+          flex: 1 1 100%;
+          min-width: 0;
+        }
+        #candidates .tools select {
+          flex: 1 1 0;
+          min-width: 0;
+        }
       }
       @media (max-width: 520px) {
         .sidebar {
@@ -2437,19 +2577,19 @@
                     (e) => e.host === n.hostname && e.status === "up",
                   );
                 return (
-                  '<tr><td><input type="checkbox" data-node="' +
+                  '<tr class="node-row"><td class="pick"><input type="checkbox" data-node="' +
                   esc(n.hostname) +
                   '" ' +
                   (selected.has(n.hostname) ? "checked" : "") +
                   ' aria-label="选择 ' +
                   esc(n.hostname) +
-                  '"></td><td>' +
+                  '"></td><td class="node-main">' +
                   esc(n.ip || n.hostname) +
                   "<small>" +
                   esc(n.hostname) +
-                  "</small></td><td>" +
+                  '</small></td><td class="node-country" data-label="来源地区">' +
                   esc(country(n.country_code)) +
-                  "</td><td>" +
+                  '</td><td class="node-exit" data-label="实际出口">' +
                   esc(r.actual_ip || live?.exit_ip || "—") +
                   "<small>" +
                   esc(
@@ -2459,7 +2599,7 @@
                         ? country(verified(live))
                         : "",
                   ) +
-                  "</small></td><td>" +
+                  '</small></td><td class="node-result" data-label="检测结果">' +
                   badge(
                     r.status === "queued" && r.priority
                       ? "priority_queued"
@@ -2471,11 +2611,11 @@
                       "</small>"
                     : "") +
                   (live ? " <small>运行出口</small>" : "") +
-                  "</td><td>" +
+                  '</td><td class="node-latency" data-label="HTTPS 延迟">' +
                   (r.latency_ms > 0 ? Math.round(r.latency_ms) + " ms" : "—") +
-                  "</td><td>" +
+                  '</td><td class="node-checked" data-label="检测时间">' +
                   date(r.checked_at) +
-                  '</td><td><button data-action="testNode" data-host="' +
+                  '</td><td class="node-action"><button data-action="testNode" data-host="' +
                   esc(n.hostname) +
                   '\" ' +
                   (["running", "submitting"].includes(r.status)
@@ -2487,7 +2627,7 @@
                 );
               })
               .join("")
-          : '<tr><td colspan="8" class="empty">没有匹配的候选节点</td></tr>';
+          : '<tr class="empty-row"><td colspan="8" class="empty">没有匹配的候选节点</td></tr>';
         $("selectionCount").textContent = "已选 " + selected.size + " 个";
         $("selectVisible").checked =
           visible.length > 0 && visible.every((n) => selected.has(n.hostname));
