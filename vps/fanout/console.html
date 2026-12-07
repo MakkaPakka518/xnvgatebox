@@ -942,6 +942,51 @@
           flex: 1 1 0;
           min-width: 0;
         }
+        #candidates .tools select {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        #candidates .pagehead .actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+          width: 100%;
+        }
+        #candidates .pagehead .actions > * {
+          min-width: 0;
+        }
+        #candidates .pagehead .actions button {
+          width: 100%;
+        }
+        #candidates .pagehead .actions .parallel-setting {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+          min-height: 42px;
+          padding: 0 12px;
+          border: 1px solid var(--line);
+          border-radius: 10px;
+          background: var(--card);
+          color: var(--text);
+        }
+        #candidates .pagehead .actions .parallel-setting input {
+          width: 52px;
+          padding: 0 4px;
+          border: 1px solid var(--line);
+          border-radius: 7px;
+          background: var(--bg);
+          text-align: center;
+          appearance: textfield;
+        }
+        #candidates .pagehead .actions .parallel-setting input::-webkit-inner-spin-button,
+        #candidates .pagehead .actions .parallel-setting input::-webkit-outer-spin-button {
+          appearance: none;
+          margin: 0;
+        }
+        #candidates #testAllNodes {
+          grid-column: 1 / -1;
+        }
       }
       @media (max-width: 520px) {
         .sidebar {
